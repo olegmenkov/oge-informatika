@@ -52,7 +52,7 @@ function tick() {
   if (w && tick.w !== w) { tick.w = w; $('#say').textContent = `До окончания экзамена осталось ${w} минут.`; }
   if (ms <= 0) finish(true);
 }
-const go = () => { view('exam'); tick(); clearInterval(timer); timer = setInterval(tick, 500); };
+const go = () => { warmUp(); view('exam'); tick(); clearInterval(timer); timer = setInterval(tick, 500); };
 $('#begin').addEventListener('click', () => { S.t0 = Date.now(); save(); go(); scrollTo(0, 0); });
 $('#toggle').addEventListener('click', () => { const o = $('.blank').classList.toggle('open'); $('#toggle').textContent = o ? 'Закрыть бланк' : 'Бланк ответов'; fit(); });
 $('#stop').addEventListener('click', () => {
@@ -66,25 +66,31 @@ $('#yes').addEventListener('click', () => { $('#sure').close(); finish(false); }
 
 const text = buf => { const u = new Uint8Array(buf); if (u[0] === 255 && u[1] === 254) return new TextDecoder('utf-16le').decode(u); if (u[0] === 254 && u[1] === 255) return new TextDecoder('utf-16be').decode(u); try { return new TextDecoder('utf-8', { fatal: true }).decode(u); } catch { return new TextDecoder('windows-1251').decode(u); } };
 const source = k => F[k] ? text(F[k].buf) : (S.t[k] || '');
-function python(code) {
-  return new Promise(done => {
-    let w, to, i = 0; const T = K.tests, notes = []; let ok = 0;
-    const end = r => { clearTimeout(to); w?.terminate(); done(r); };
-    const fail = m => end({ score: null, retry: true, notes: [m + ' Нажмите «Проверить ещё раз» при работающем интернете или покажите программу учителю.'] });
-    const next = () => { if (i >= T.length) return end({ score: ok === T.length ? 2 : ok === T.length - 1 ? 1 : 0, notes }); clearTimeout(to);
-      to = setTimeout(() => end({ score: 0, notes: [...notes, `Тест ${i + 1}: программа не завершилась за 5 секунд (бесконечный цикл?).`] }), 5000);
-      w.postMessage({ i, code, input: [...T[i][0], 0].join('\n') + '\n' }); };
-    try { w = new Worker('py-worker.js'); } catch { return fail('Не удалось запустить Python.'); }
-    to = setTimeout(() => fail('Среда Python не загрузилась.'), 90000);
-    w.onerror = () => fail('Среда Python не загрузилась.');
-    w.onmessage = ({ data: m }) => {
-      if (m.fail) return fail('Среда Python не загрузилась.');
-      if (m.ready) return next();
-      const good = !m.err && m.out.trim() === String(T[i][1]); if (good) ok++;
-      notes.push(`Тест ${i + 1} (${T[i][0].join(', ')}, 0): ` + (good ? 'верно' : m.err ? 'ошибка ' + m.err : `ответ «${m.out.trim().slice(0, 60)}», а нужно ${T[i][1]}`) + '.'); i++; next();
-    };
-  });
+// Python загружается заранее, во время экзамена, чтобы к проверке уже быть готовым
+let warm = null;
+function warmUp() {
+  if (warm) return warm;
+  let w; try { w = new Worker('py-worker.js?3'); } catch { return null; }
+  const me = warm = { w, state: 'load' };
+  me.ready = new Promise(r => { me.done = r; });
+  w.onmessage = ({ data: m }) => { if (m.ready) { me.state = 'ok'; me.done(true); } else if (m.fail) { me.state = 'bad'; me.done(false); } };
+  w.onerror = () => { me.state = 'bad'; me.done(false); };
+  return me;
 }
+async function python(code) {
+  if (warm?.state === 'bad') warm = null;
+  const me = warmUp(), fail = () => { me?.w.terminate(); warm = null; return { score: null, retry: true, notes: ['Среда Python не загрузилась, поэтому программа пока не проверена. Остальные баллы посчитаны. Нажмите «Проверить задание 16 ещё раз» или покажите программу учителю.'] }; };
+  if (!me || !await Promise.race([me.ready, new Promise(r => setTimeout(r, 180000, false))])) return fail();
+  const T = K.tests, notes = []; let ok = 0;
+  for (let i = 0; i < T.length; i++) {
+    const m = await new Promise(r => { const to = setTimeout(r, 5000, null); me.w.onmessage = ({ data }) => { clearTimeout(to); r(data); }; me.w.postMessage({ i, code, input: [...T[i][0], 0].join('\n') + '\n' }); });
+    if (!m) { me.w.terminate(); warm = null; return { score: 0, notes: [...notes, `Тест ${i + 1}: программа не завершилась за 5 секунд (бесконечный цикл?).`] }; }
+    const good = !m.err && m.out.trim() === String(T[i][1]); if (good) ok++;
+    notes.push(`Тест ${i + 1} (${T[i][0].join(', ')}, 0): ` + (good ? 'верно' : m.err ? 'ошибка ' + m.err : `ответ «${m.out.trim().slice(0, 60)}», а нужно ${T[i][1]}`) + '.');
+  }
+  return { score: ok === T.length ? 2 : ok === T.length - 1 ? 1 : 0, notes };
+}
+const PENDING = { score: null, pending: true, notes: ['Запускаем программу на Python… Остальные баллы уже посчитаны.'] };
 async function check() {
   const R = {}, say = t => $('#say2').textContent = t;
   for (let i = 1; i <= 12; i++) { const a = S.a[i] || ''; R[i] = { score: +(norm(a) === norm(K.a[i])), max: 1, mine: a, right: K.a[i] }; }
@@ -93,8 +99,8 @@ async function check() {
   say('Проверяем задания 13 и 14…');
   R[13] = !F[13] ? none : !okext(13) ? wrong(13) : await (S.v13 === '13.1' ? Office.grade13p : Office.grade13t)(F[13].buf).catch(bad);
   R[14] = !F[14] ? none : !okext(14) ? wrong(14) : await Office.grade14(F[14].buf, F[14].name, K.t14).catch(bad);
-  say('Запускаем Робота…'); R[15] = !source(15).trim() ? none : Robot.grade(source(15));
-  say('Запускаем программу на Python (загрузка может занять до минуты)…'); R[16] = !source(16).trim() ? none : await python(source(16));
+  R[15] = none; if (source(15).trim()) try { R[15] = Robot.grade(source(15)); } catch (e) { R[15] = bad(e); }
+  R[16] = !source(16).trim() ? none : PENDING;
   for (const [k, max] of [[13, 2], [14, 3], [15, 2], [16, 2]]) R[k] = { ...R[k], max };
   say(''); return R;
 }
@@ -106,7 +112,12 @@ async function finish(auto) {
 }
 async function grade() {
   view('result'); scrollTo(0, 0); $('#report').hidden = true; $('#wait').hidden = false;
-  S.r = await check(); save(); render();
+  S.r = await check(); save(); render(); await grade16();
+}
+async function grade16() { // остальной отчёт всё это время остаётся на экране
+  if (S.r[16].score !== null) return;
+  S.r[16] = { ...PENDING, max: 2 }; render();
+  S.r[16] = { ...await python(source(16)), max: 2 }; save(); render();
 }
 function render() {
   $('#wait').hidden = true; $('#report').hidden = false;
@@ -115,9 +126,9 @@ function render() {
   $('#auto').hidden = !S.auto; $('#whoR').textContent = S.who || '';
   $('#p1').innerHTML = [...Array(12)].map((_, i) => { const r = R[i + 1], d = (S.d[i + 1] || '').trim(); return `<tr><td>${i + 1}</td><td>${esc(r.mine) || '–'}${!r.mine && d ? `<p class="src">в черновике: ${esc(d)}</p>` : ''}</td><td>${esc(r.right)}</td><td class="${r.score ? 'g' : 'b'}">${r.score}</td></tr>`; }).join('');
   $('#p2').innerHTML = [13, 14, 15, 16].map(k => { const r = R[k]; return `<tr><td>${k === 13 ? S.v13 : k}</td><td>${r.notes.map(n => `<p>${esc(n)}</p>`).join('')}${r.manual ? '<p class="src">Балл предварительный: нужна проверка учителя.</p>' : ''}</td><td class="${r.score ? 'g' : 'b'}">${r.score ?? '?'} из ${r.max}</td></tr>`; }).join('');
-  $('#again').hidden = !R[16].retry;
+  $('#again').hidden = !R[16].retry; $('#part').hidden = R[16].score !== null;
 }
-$('#again').addEventListener('click', grade);
+$('#again').addEventListener('click', grade16);
 $('#copy').addEventListener('click', async () => {
   const R = S.r, sum = Object.values(R).reduce((s, r) => s + (r.score || 0), 0);
   const t = [`Пробный ОГЭ по информатике${S.who ? ' – ' + S.who : ''}`, `Начало: ${new Date(S.t0).toLocaleString('ru-RU')}, время работы: ${$('#spent').textContent}${S.auto ? ' (время вышло)' : ''}`, `Баллы: ${sum} из 21, отметка: ${mark(sum)}`, '',
@@ -129,5 +140,5 @@ $('#reset').addEventListener('click', () => $('#wipe').showModal());
 $('#keep').addEventListener('click', () => $('#wipe').close());
 $('#clear').addEventListener('click', async () => { localStorage.removeItem(KEY); const who = S.who; for (const k of [13, 14, 15, 16]) await store(k); try { localStorage.setItem(KEY, JSON.stringify({ who })); } catch {} setTimeout(() => location.reload(), 200); });
 
-loadFiles().then(() => { if (S.t1) { S.r ? (view('result'), render()) : grade(); } else if (S.t0) { left() > 0 ? go() : finish(true); } else view('start'); });
+loadFiles().then(() => { if (S.t1) { S.r ? (view('result'), render(), grade16()) : grade(); } else if (S.t0) { left() > 0 ? go() : finish(true); } else view('start'); });
 }

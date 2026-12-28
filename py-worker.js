@@ -1,5 +1,5 @@
 // Запуск программы ученика (задание 16) в отдельном потоке: Python в браузере через Pyodide.
-const BASE = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
+const BASE = new URL('py/', self.location.href).href; // Pyodide 0.27.7 лежит на этом же сайте
 const WRAP = `
 import sys, io, builtins, json
 def __run(code, data):
