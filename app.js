@@ -119,6 +119,13 @@ async function grade16() { // остальной отчёт всё это вре
   S.r[16] = { ...PENDING, max: 2 }; render();
   S.r[16] = { ...await python(source(16)), max: 2 }; save(); render();
 }
+// Пока не все баллы проставлены или подтверждены, отметка не заключительная
+function open(R) {
+  const no = [], maybe = [], name = k => k === 13 ? S.v13 : k;
+  for (const k of [13, 14, 15, 16]) if (R[k].score === null) no.push(name(k)); else if (R[k].manual) maybe.push(name(k));
+  if (!no.length && !maybe.length) return '';
+  return 'Оценка не заключительная.' + (no.length ? ` Балл за задание ${no.join(', ')} ещё не выставлен.` : '') + (maybe.length ? ` Баллы за ${maybe.length > 1 ? 'задания' : 'задание'} ${maybe.join(', ')} должен подтвердить учитель.` : '');
+}
 function render() {
   $('#wait').hidden = true; $('#report').hidden = false;
   const R = S.r, sum = Object.values(R).reduce((s, r) => s + (r.score || 0), 0), m = Math.round((S.t1 - S.t0) / 6e4);
@@ -126,12 +133,12 @@ function render() {
   $('#auto').hidden = !S.auto; $('#whoR').textContent = S.who || '';
   $('#p1').innerHTML = [...Array(12)].map((_, i) => { const r = R[i + 1], d = (S.d[i + 1] || '').trim(); return `<tr><td>${i + 1}</td><td>${esc(r.mine) || '–'}${!r.mine && d ? `<p class="src">в черновике: ${esc(d)}</p>` : ''}</td><td>${esc(r.right)}</td><td class="${r.score ? 'g' : 'b'}">${r.score}</td></tr>`; }).join('');
   $('#p2').innerHTML = [13, 14, 15, 16].map(k => { const r = R[k]; return `<tr><td>${k === 13 ? S.v13 : k}</td><td>${r.notes.map(n => `<p>${esc(n)}</p>`).join('')}${r.manual ? '<p class="src">Балл предварительный: нужна проверка учителя.</p>' : ''}</td><td class="${r.score ? 'g' : 'b'}">${r.score ?? '?'} из ${r.max}</td></tr>`; }).join('');
-  $('#again').hidden = !R[16].retry; $('#part').hidden = R[16].score !== null;
+  $('#again').hidden = !R[16].retry; const w = open(R); $('#part').hidden = !w; $('#part').textContent = w; $('#markT').textContent = w ? 'отметка (не заключительная)' : 'отметка';
 }
 $('#again').addEventListener('click', grade16);
 $('#copy').addEventListener('click', async () => {
   const R = S.r, sum = Object.values(R).reduce((s, r) => s + (r.score || 0), 0);
-  const t = [`Пробный ОГЭ по информатике${S.who ? ' – ' + S.who : ''}`, `Начало: ${new Date(S.t0).toLocaleString('ru-RU')}, время работы: ${$('#spent').textContent}${S.auto ? ' (время вышло)' : ''}`, `Баллы: ${sum} из 21, отметка: ${mark(sum)}`, '',
+  const t = [`Пробный ОГЭ по информатике${S.who ? ' – ' + S.who : ''}`, `Начало: ${new Date(S.t0).toLocaleString('ru-RU')}, время работы: ${$('#spent').textContent}${S.auto ? ' (время вышло)' : ''}`, `Баллы: ${sum} из 21, отметка: ${mark(sum)}`, open(R), '',
     ...[...Array(12)].map((_, i) => `${i + 1}. ${R[i + 1].mine || '–'} ${R[i + 1].score ? '(верно)' : `(неверно, правильно ${R[i + 1].right})`}`), ...[13, 14, 15, 16].map(k => `${k === 13 ? S.v13 : k}. ${R[k].score ?? '?'} из ${R[k].max}. ${R[k].notes.join(' ')}`),
     ...[15, 16].filter(k => source(k).trim()).map(k => `\nРешение ${k}:\n${source(k).trim()}`)].join('\n');
   try { await navigator.clipboard.writeText(t); $('#copied').textContent = 'Скопировано – вставьте в сообщение учителю.'; } catch { $('#raw').hidden = false; $('#raw').value = t; $('#raw').select(); $('#copied').textContent = 'Скопируйте текст из поля ниже.'; }

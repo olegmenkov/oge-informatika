@@ -68,3 +68,6 @@ dialog::backdrop{background:#0008}
 #tools{display:contents}
 .res td:first-child,.res td:last-child{white-space:nowrap;overflow-wrap:normal}
 @media(max-width:600px){#tools:not([hidden]){flex:1;display:flex;justify-content:space-between;align-items:center;gap:8px}.bar:has(#tools:not([hidden]))>b,.bar:has(#tools:not([hidden]))>.sp{display:none}#clock{font-size:20px}.bar button{white-space:nowrap}}
+.brief{margin:0 0 18px;padding-left:24px}.brief li{margin:5px 0}
+#start{max-width:680px}#start a:not(.btn){color:var(--accent)}
+#part{text-align:center}
