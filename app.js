@@ -95,7 +95,7 @@ async function check() {
   R[14] = !F[14] ? none : !okext(14) ? wrong(14) : await Office.grade14(F[14].buf, F[14].name, K.t14).catch(bad);
   say('Запускаем Робота…'); R[15] = !source(15).trim() ? none : Robot.grade(source(15));
   say('Запускаем программу на Python (загрузка может занять до минуты)…'); R[16] = !source(16).trim() ? none : await python(source(16));
-  Object.assign(R[13], { max: 2 }); Object.assign(R[14], { max: 3 }); Object.assign(R[15], { max: 2 }); Object.assign(R[16], { max: 2 });
+  for (const [k, max] of [[13, 2], [14, 3], [15, 2], [16, 2]]) R[k] = { ...R[k], max };
   say(''); return R;
 }
 const mark = n => n >= 17 ? 5 : n >= 11 ? 4 : n >= 5 ? 3 : 2;
