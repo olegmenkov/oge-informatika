@@ -20,6 +20,11 @@ const fit = () => document.querySelectorAll('.cells').forEach(e => { const w = e
 addEventListener('resize', fit);
 
 document.querySelectorAll('[data-a]').forEach(e => { e.value = S.a[e.dataset.a] || ''; e.addEventListener('input', () => { const p = e.selectionStart, c = clean(e.value); if (c !== e.value) { e.value = c; e.setSelectionRange(p, p); } S.a[e.dataset.a] = c; save(); }); });
+// стрелки вниз/вверх и Enter переводят на соседнюю строку бланка
+$('#rows').addEventListener('keydown', e => {
+  const step = e.key === 'ArrowDown' || e.key === 'Enter' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!step || !e.target.dataset.a) return;
+  e.preventDefault(); const n = $('#a' + (+e.target.dataset.a + step)); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+});
 document.querySelectorAll('[data-d]').forEach(e => { e.value = S.d[e.dataset.d] || ''; e.addEventListener('input', () => { S.d[e.dataset.d] = e.value; save(); }); });
 document.querySelectorAll('textarea[data-t]').forEach(e => { e.value = S.t[e.dataset.t] || ''; e.addEventListener('input', () => { S.t[e.dataset.t] = e.value; save(); show(); });
   e.addEventListener('keydown', k => { if (k.key === 'Tab' && !k.shiftKey) { k.preventDefault(); e.setRangeText('    ', e.selectionStart, e.selectionEnd, 'end'); e.dispatchEvent(new Event('input')); } }); });
